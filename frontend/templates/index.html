@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Drowsiness Detection — Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ── Reset & Base ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:      #0d1117;
+      --surface: #161b22;
+      --card:    #1c2230;
+      --border:  #30363d;
+      --text:    #e6edf3;
+      --muted:   #8b949e;
+      --green:   #3fb950;
+      --yellow:  #d29922;
+      --red:     #f85149;
+      --blue:    #58a6ff;
+      --radius:  10px;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, 'Segoe UI', sans-serif;
+      font-size: 14px;
+      min-height: 100vh;
+    }
+
+    /* ── Header ──────────────────────────────────────── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 { font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+    .dot-live { width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+                animation: pulse 1.5s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+    #header-status { font-size: 13px; padding: 4px 12px; border-radius: 20px;
+                     border: 1px solid var(--border); color: var(--muted); }
+
+    /* ── Layout ──────────────────────────────────────── */
+    main { display: grid; grid-template-columns: 1fr 340px; gap: 16px;
+           padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+    .col-left  { display: flex; flex-direction: column; gap: 16px; }
+    .col-right { display: flex; flex-direction: column; gap: 16px; }
+
+    /* ── Cards ───────────────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .card-title {
+      font-size: 12px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: .06em; color: var(--muted); margin-bottom: 12px;
+    }
+
+    /* ── Video Feed ──────────────────────────────────── */
+    #video-card { padding: 0; overflow: hidden; }
+    #video-feed {
+      width: 100%; display: block; border-radius: var(--radius);
+      min-height: 320px; background: #000;
+    }
+
+    /* ── Stat Grid ───────────────────────────────────── */
+    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stat { background: var(--surface); border: 1px solid var(--border);
+            border-radius: 8px; padding: 12px; text-align: center; }
+    .stat .val { font-size: 26px; font-weight: 600; }
+    .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+    /* ── EAR Bar ─────────────────────────────────────── */
+    .ear-bar-wrap { margin: 8px 0 4px; }
+    .ear-bar-track {
+      height: 8px; background: var(--surface); border-radius: 4px; overflow: hidden;
+    }
+    .ear-bar-fill {
+      height: 100%; border-radius: 4px; transition: width .2s, background .3s;
+      background: var(--green);
+    }
+    .ear-labels { display: flex; justify-content: space-between;
+                  font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* ── Alert Banner ────────────────────────────────── */
+    #alert-banner {
+      display: none; padding: 12px 16px; border-radius: 8px; font-weight: 600;
+      font-size: 14px; text-align: center; border: 1px solid;
+    }
+    #alert-banner.warn   { display: block; background: #2d1f00; border-color: var(--yellow); color: var(--yellow); }
+    #alert-banner.danger { display: block; background: #2d0000; border-color: var(--red);    color: var(--red);    animation: flash .6s ease-in-out infinite; }
+    @keyframes flash { 0%,100%{opacity:1} 50%{opacity:.5} }
+
+    /* ── Chart ───────────────────────────────────────── */
+    #earChart { max-height: 160px; }
+
+    /* ── Log Table ───────────────────────────────────── */
+    .log-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .log-table th { color: var(--muted); text-align: left; padding: 4px 6px;
+                    border-bottom: 1px solid var(--border); font-weight: 500; }
+    .log-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); color: var(--text); }
+    .log-table tr:last-child td { border-bottom: none; }
+    .badge { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 10px;
+             font-weight: 600; }
+    .badge.WARN   { background: #2d1f00; color: var(--yellow); }
+    .badge.DANGER { background: #2d0000; color: var(--red); }
+    .log-wrap { max-height: 220px; overflow-y: auto; }
+
+    /* ── Buttons ─────────────────────────────────────── */
+    .btn {
+      padding: 8px 16px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      font-size: 13px; transition: background .15s;
+    }
+    .btn:hover { background: var(--card); }
+    .btn-red { border-color: var(--red); color: var(--red); }
+    .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1><span class="dot-live"></span>Drowsiness Detection System</h1>
+  <span id="header-status">Connecting…</span>
+</header>
+
+<main>
+  <div class="col-left">
+
+    <!-- Live Video Feed -->
+    <div class="card" id="video-card">
+      <img id="video-feed" src="/video_feed" alt="Live camera feed">
+    </div>
+
+    <!-- Alert Banner -->
+    <div id="alert-banner">⚠ No Alert</div>
+
+    <!-- Stat Grid -->
+    <div class="card">
+      <div class="card-title">Session Stats</div>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="val" id="stat-ear">—</div>
+          <div class="lbl">EAR Value</div>
+        </div>
+        <div class="stat">
+          <div class="val" id="stat-frames">0</div>
+          <div class="lbl">Consec. Frames</div>
+        </div>
+        <div class="stat">
+          <div class="val" id="stat-alerts">0</div>
+          <div class="lbl">Total Alerts</div>
+        </div>
+      </div>
+      <!-- EAR Progress Bar -->
+      <div class="ear-bar-wrap" style="margin-top:14px;">
+        <div class="ear-bar-track"><div class="ear-bar-fill" id="ear-bar" style="width:60%"></div></div>
+        <div class="ear-labels"><span>Closed (0.0)</span><span>Threshold (0.25)</span><span>Open (0.4)</span></div>
+      </div>
+    </div>
+
+    <!-- EAR Line Chart -->
+    <div class="card">
+      <div class="card-title">EAR over time</div>
+      <canvas id="earChart"></canvas>
+    </div>
+
+  </div>
+
+  <div class="col-right">
+
+    <!-- Controls -->
+    <div class="card">
+      <div class="card-title">Controls</div>
+      <div class="btn-row">
+        <button class="btn btn-red" onclick="resetDetector()">Reset Counter</button>
+        <button class="btn" onclick="loadLogs()">Refresh Logs</button>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-top:10px;">
+        Press <kbd style="padding:1px 5px;background:var(--surface);border:1px solid var(--border);border-radius:3px;">q</kbd>
+        in the OpenCV window to stop the detector.
+      </p>
+    </div>
+
+    <!-- Status Card -->
+    <div class="card">
+      <div class="card-title">System Status</div>
+      <table style="width:100%;font-size:13px;border-collapse:collapse;">
+        <tr><td style="color:var(--muted);padding:5px 0;">Alert Level</td>
+            <td style="text-align:right;" id="status-level">—</td></tr>
+        <tr><td style="color:var(--muted);padding:5px 0;">Face Detected</td>
+            <td style="text-align:right;" id="status-face">—</td></tr>
+        <tr><td style="color:var(--muted);padding:5px 0;">Last Updated</td>
+            <td style="text-align:right;font-size:11px;" id="status-time">—</td></tr>
+      </table>
+    </div>
+
+    <!-- Event Log -->
+    <div class="card" style="flex:1">
+      <div class="card-title">Event Log (last 50)</div>
+      <div class="log-wrap">
+        <table class="log-table">
+          <thead>
+            <tr><th>Time</th><th>Level</th><th>EAR</th></tr>
+          </thead>
+          <tbody id="log-body">
+            <tr><td colspan="3" style="color:var(--muted);text-align:center;padding:12px;">No events yet</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+// ── EAR Chart Setup ───────────────────────────────────────────
+const EAR_HISTORY = 60;
+const earData = Array(EAR_HISTORY).fill(null);
+const labels  = Array(EAR_HISTORY).fill('');
+
+const ctx = document.getElementById('earChart').getContext('2d');
+const earChart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels,
+    datasets: [{
+      data: earData,
+      borderColor: '#58a6ff',
+      borderWidth: 1.5,
+      pointRadius: 0,
+      tension: 0.3,
+      fill: {target: 'origin', above: 'rgba(88,166,255,0.06)'},
+    }]
+  },
+  options: {
+    animation: false,
+    scales: {
+      y: {
+        min: 0, max: 0.45,
+        grid: { color: '#21262d' },
+        ticks: { color: '#8b949e', font: { size: 11 } },
+      },
+      x: { display: false },
+    },
+    plugins: {
+      legend: { display: false },
+      annotation: {},
+    },
+    responsive: true,
+    maintainAspectRatio: true,
+  }
+});
+
+// Threshold line drawn as a dataset
+earChart.data.datasets.push({
+  data: Array(EAR_HISTORY).fill(0.25),
+  borderColor: 'rgba(242,119,0,0.5)',
+  borderDash: [4, 4],
+  borderWidth: 1,
+  pointRadius: 0,
+});
+earChart.update();
+
+// ── Polling ───────────────────────────────────────────────────
+async function poll() {
+  try {
+    const res  = await fetch('/api/status');
+    const data = await res.json();
+    updateUI(data);
+  } catch (e) {
+    document.getElementById('header-status').textContent = 'Disconnected';
+  }
+}
+
+function updateUI(data) {
+  const { ear, alert_level, frame_counter, total_alerts, face_detected, timestamp } = data;
+
+  // Stats
+  document.getElementById('stat-ear').textContent    = ear.toFixed(3);
+  document.getElementById('stat-frames').textContent = frame_counter;
+  document.getElementById('stat-alerts').textContent = total_alerts;
+
+  // EAR bar
+  const pct = Math.min(100, Math.round((ear / 0.40) * 100));
+  const bar  = document.getElementById('ear-bar');
+  bar.style.width = pct + '%';
+  bar.style.background = ear < 0.25 ? '#f85149' : ear < 0.30 ? '#d29922' : '#3fb950';
+
+  // Chart
+  earData.shift(); earData.push(ear);
+  earChart.update('none');
+
+  // Alert banner
+  const banner = document.getElementById('alert-banner');
+  banner.className = '';
+  if (alert_level === 'DANGER') {
+    banner.className = 'danger';
+    banner.textContent = '🚨 DANGER — Severe Drowsiness Detected!';
+  } else if (alert_level === 'WARN') {
+    banner.className = 'warn';
+    banner.textContent = '⚠ WARNING — Drowsiness Detected';
+  }
+
+  // Status panel
+  const levelEl = document.getElementById('status-level');
+  levelEl.textContent = alert_level;
+  levelEl.style.color = alert_level === 'DANGER' ? '#f85149'
+                      : alert_level === 'WARN'   ? '#d29922' : '#3fb950';
+  document.getElementById('status-face').textContent = face_detected ? '✓ Yes' : '✗ No';
+  document.getElementById('status-time').textContent = new Date(timestamp).toLocaleTimeString();
+  document.getElementById('header-status').textContent =
+    alert_level === 'NONE' ? 'Monitoring' : alert_level;
+}
+
+// ── Load Event Logs ───────────────────────────────────────────
+async function loadLogs() {
+  const res   = await fetch('/api/logs');
+  const data  = await res.json();
+  const tbody = document.getElementById('log-body');
+  if (!data.events.length) {
+    tbody.innerHTML = '<tr><td colspan="3" style="color:var(--muted);text-align:center;padding:12px;">No events yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.events.reverse().map(e => `
+    <tr>
+      <td>${new Date(e.timestamp).toLocaleTimeString()}</td>
+      <td><span class="badge ${e.level}">${e.level}</span></td>
+      <td>${parseFloat(e.ear).toFixed(3)}</td>
+    </tr>
+  `).join('');
+}
+
+// ── Reset ─────────────────────────────────────────────────────
+async function resetDetector() {
+  await fetch('/api/reset', { method: 'POST' });
+  document.getElementById('alert-banner').className = '';
+}
+
+// ── Start ─────────────────────────────────────────────────────
+setInterval(poll, 200);       // poll status every 200ms
+setInterval(loadLogs, 3000);  // refresh logs every 3s
+poll();
+loadLogs();
+</script>
+
+</body>
+</html>

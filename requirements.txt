@@ -1,0 +1,37 @@
+# requirements.txt
+# ─────────────────────────────────────────────────────────────
+# Install all dependencies with:
+#   pip install -r requirements.txt
+#
+# Windows users: install CMake and Visual C++ Build Tools first
+# before running pip install dlib.
+# ─────────────────────────────────────────────────────────────
+
+# ── Core Computer Vision ──────────────────────────────────────
+opencv-python>=4.8.0
+imutils>=0.5.4
+
+# ── Facial Landmark Detection ─────────────────────────────────
+# Requires CMake + C++ compiler (Windows: Visual Studio Build Tools)
+dlib>=19.24.0
+
+# ── Math ──────────────────────────────────────────────────────
+numpy>=1.24.0
+scipy>=1.11.0
+
+# ── Audio Alerts ─────────────────────────────────────────────
+pygame>=2.5.0
+
+# ── Web Dashboard (Flask) ─────────────────────────────────────
+flask>=3.0.0
+flask-cors>=4.0.0
+
+# ── Text-to-Speech (optional) ────────────────────────────────
+# Uncomment to enable spoken alerts:
+# pyttsx3>=2.90
+
+# ── Testing ───────────────────────────────────────────────────
+pytest>=7.4.0
+
+# ── Packaging into .exe (optional) ───────────────────────────
+# pyinstaller>=6.0.0
